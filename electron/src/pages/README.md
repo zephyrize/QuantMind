@@ -211,3 +211,7 @@
   - `InferenceCenterPage.tsx` 单日推理新增推理股票池选择（`全市场` / `自定义`弹窗，共用 `StockPoolPickerModal`），以 `pool:<code>` 经 `pool_id` 透传 `/models/inference/run`；后端在主/兜底两条路径严格裁剪信号（空池或零命中显式失败），仅写信号表/Redis，不进模型 `pred.parquet`。
 - `ResearchPlatformPage.tsx` 左侧筛选区改为固定不跟随滚动：外层框架在桌面宽度（`xl` 及以上）不再整体滚动，改为右侧主内容列独立滚动（`overflow-y-auto`），左栏高度由网格行 `minmax(0,1fr)` 撑满并保留自身内部滚动；内容区底部按 `--dock-height` 预留高度，避免固定后的左栏“恢复默认 / 应用筛选”操作条被底部悬浮 Dock 遮挡。窄屏（低于 `xl`）仍保留原有整页滚动行为。
 - `ResearchPlatformPage.tsx` 工具栏的「紧凑 / 标准 / 宽松」三档表格密度按钮已移除，候选池表格密度固定为标准的 antd `size="middle"`（原默认为 `compact`），`tableDensity` 状态一并清理。
+
+### 本机训练节点
+
+`ModelTrainingPage.tsx` 在本地源码部署启用 `QM_COMPUTE_MODE=hybrid` 后，按接口列表顺序将旧 `local` 选择迁移到默认的本机节点。离线时保留已有选择，远程节点需手动选择。Mac CPU 仅接 A 股 QuantDB 单模型 LightGBM 点预测。Apple GPU 保留为禁用选项。部署和单日对照见 [Mac 计算说明](../../../docs-local/mac-compute.md)。

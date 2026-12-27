@@ -1081,14 +1081,26 @@ class InferenceScriptRunner:
             cli_market = model_market if model_market != "A" else "CN"
             if cli_market in ("US", "HK", "CRYPTO", "FUTURES"):
                 cmd += ["--market", cli_market]
-            proc = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=False,
-                cwd=str(model_dir),
-                env=env,
-                timeout=_SCRIPT_TIMEOUT_SEC,
-            )
+            from backend.shared import mac_compute as mac
+
+            if (mac.enabled() and os.getenv("QM_INFER_LOCAL_TARGET") == "local-native"
+                    and cli_market == "CN" and mac.supports_inference(primary_meta)
+                    and self._is_managed_parquet_template(script_path)):
+                from . import native_inference
+
+                logger.info("[InferenceScriptRunner] local-native run_id=%s", run_id)
+                proc = native_inference.execute(
+                    model_dir, primary_meta, date, out_file, _SCRIPT_TIMEOUT_SEC
+                )
+            else:
+                proc = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=False,
+                    cwd=str(model_dir),
+                    env=env,
+                    timeout=_SCRIPT_TIMEOUT_SEC,
+                )
         except subprocess.TimeoutExpired as exc:
             logger.error(
                 f"[InferenceScriptRunner] 脚本超时 ({_SCRIPT_TIMEOUT_SEC}s), run_id={run_id}"

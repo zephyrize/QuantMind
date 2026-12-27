@@ -1214,6 +1214,13 @@ async def run_process(job_id: str, file_path: str):
                 "mode": "ro",
             },
         }
+        # QuantDB 可能是指向宿主机目录的软链接，单独挂载才能在子容器内解析。
+        quantdb_dir = "/data/quantdb"
+        if os.path.isdir(quantdb_dir):
+            volumes[os.path.join(HOST_PROJECT_PATH, "data", "quantdb")] = {
+                "bind": quantdb_dir,
+                "mode": "ro",
+            }
 
         container_name = f"qm-ide-run-{job_id}"
 

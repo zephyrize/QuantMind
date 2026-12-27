@@ -141,6 +141,13 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"❌ stale training cleanup schedule failed: {e}", exc_info=True)
 
+    try:
+        from backend.services.engine.training.native_orchestrator import recover_native_runs
+
+        await recover_native_runs()
+    except Exception:
+        logger.exception("Mac 原生训练恢复失败")
+
     # 训练 pause 遗忘恢复：任务在 pause 后早夭会导致被停容器（如 qwenpaw）
     # 永久躺平（state 文件无 resumed_at，后续任务各扫门前雪）。
     # 启动时扫描 7 天内的孤儿 state 并恢复，更老的只告警；失败不影响启动健康。

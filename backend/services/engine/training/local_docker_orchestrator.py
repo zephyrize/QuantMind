@@ -16,6 +16,7 @@ import asyncio
 import json
 import logging
 import os
+import shlex
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -60,7 +61,7 @@ def _host_mem_limit_gb() -> str | None:
     """训练容器的 mem_limit（GB 字符串），保护宿主机不被训练进程打爆。
 
     编排器运行在 api 容器内，/proc/meminfo 显示宿主机总内存（cgroup v2 不虚拟化）。
-    取宿主机 80%（下限 20GB、上限 64GB）；读不到内存信息时返回 None（不限）。
+    取宿主机 80%（可用 TRAINING_DOCKER_MEMORY_GIB 进一步限制）；读不到内存信息时返回 None（不限）。
     限制留 20% 余量给宿主机其它服务（PG/Redis/LLM 容器等），
     训练峰值超限时只牺牲训练容器（OOM → ExitCode 137），不拖垮整机。
     """
@@ -69,7 +70,8 @@ def _host_mem_limit_gb() -> str | None:
             for line in f:
                 if line.startswith("MemTotal:"):
                     total_gb = int(line.split()[1]) / 1024.0 / 1024.0
-                    limit_gb = max(20, min(64, int(total_gb * 0.8)))
+                    cap = int(os.getenv("TRAINING_DOCKER_MEMORY_GIB", "0"))
+                    limit_gb = max(1, min(cap or 64, 64, int(total_gb * 0.8)))
                     return f"{limit_gb}g"
     except OSError:
         return None
@@ -289,8 +291,8 @@ def resume_paused_containers_from_state(
 
 
 class LocalDockerOrchestrator(TrainingOrchestrator):
-    def __init__(self):
-        self.docker = DockerClient.from_env()
+    def __init__(self, *, use_docker: bool = True):
+        self.docker = DockerClient.from_env() if use_docker else None
         self.api_base = (
             os.getenv("QUANTMIND_API_BASE_URL") or "http://quantmind-api:8000"
         ).strip()
@@ -982,7 +984,10 @@ class LocalDockerOrchestrator(TrainingOrchestrator):
 
             # GPU 自动选择：有 GPU 请求全部设备，无 GPU 回退 CPU 训练
             # （train.py 内部按 torch.cuda.is_available() 自行回退 CPU 路径）
-            gpu_available = await self._detect_gpu_available()
+            gpu_available = (
+                payload.get("node_id") != "local-docker"
+                and await self._detect_gpu_available()
+            )
             device_requests = (
                 [docker.types.DeviceRequest(count=-1, capabilities=[["gpu"]])]
                 if gpu_available
@@ -1001,8 +1006,8 @@ class LocalDockerOrchestrator(TrainingOrchestrator):
             # 启动前探测并补齐缺失依赖：镜像 bake 的依赖落后于仓库时自动 pip 补齐，
             # 避免 train.py 一进 load_data 就 ImportError。包已存在则直接跳过。
             bootstrap_cmds = [
-                f"python -c 'import importlib,sys; importlib.import_module(sys.argv[1])' {pkg} 2>/dev/null || "
-                f"python -m pip install -q --disable-pip-version-check {pkg} || exit 1"
+                f"python -c 'import importlib,sys; importlib.import_module(sys.argv[1])' {shlex.quote('qlib' if pkg == 'pyqlib' else pkg)} 2>/dev/null || "
+                f"python -m pip install -q --disable-pip-version-check {shlex.quote(pkg)} || exit 1"
                 for pkg in _TRAINING_BOOTSTRAP_PIP.split()
             ]
             bootstrap_cmd = " && ".join(bootstrap_cmds) if bootstrap_cmds else "true"

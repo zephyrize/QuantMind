@@ -82,3 +82,8 @@ dexter-finance/
 tools/
 openbb-cn/
 user_pools_local/
+
+.venv-mac
+.qm-mac
+
+gpt-tests

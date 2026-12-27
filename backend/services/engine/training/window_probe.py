@@ -213,7 +213,9 @@ async def probe_data_window(
     - ``ttl=0`` 语义保持为「完全不写缓存」。
     """
     node = str(node_id or "local").strip() or "local"
-    kind = "local" if node == "local" else "remote"
+    from backend.shared.mac_compute import LOCAL_NODES
+
+    kind = "local" if node in LOCAL_NODES else "remote"
     market = str(market or "CN").upper()
     key = (kind, node, source, market)
     if not force:
@@ -222,7 +224,7 @@ async def probe_data_window(
             return cached
 
     if kind == "local":
-        window = await asyncio.to_thread(_probe_local, source, market)
+        window = await asyncio.to_thread(_probe_local, source, market, node)
     else:
         window = await _probe_remote(node, source, market)
     effective_ttl = ttl if _is_usable(window) else min(ttl, UNUSABLE_TTL_SEC)

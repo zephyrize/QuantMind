@@ -105,7 +105,7 @@ async def _load_running_jobs() -> list[tuple[str, str]]:
         node_id = ""
         if isinstance(payload, dict):
             node_id = str(payload.get("node_id") or "").strip()
-        if node_id and node_id != "local":
+        if node_id.startswith("autodl"):
             jobs.append((str(run_id), node_id))
     return jobs
 

@@ -69,7 +69,8 @@ function persistServerUrl(url: string | null): void {
  * 检测是否为 Electron 桌面环境
  */
 export function isElectronEnv(): boolean {
-  return typeof window !== 'undefined' && typeof (window as any).electronAPI === 'object';
+  // Web 兼容层也会注入 electronAPI，getAppVersion 由 Electron preload 提供。
+  return typeof window !== 'undefined' && typeof window.electronAPI?.getAppVersion === 'function';
 }
 
 /**

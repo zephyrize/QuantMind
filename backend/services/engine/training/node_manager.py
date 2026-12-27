@@ -589,7 +589,8 @@ awk '{print $1}' /proc/loadavg 2>/dev/null
         # Docker-in-Docker：api 容器本身未挂载 GPU（无 nvidia-smi / 驱动），
         # 但宿主机 daemon 可能已配置 nvidia runtime（训练容器以 --gpus all 启动）。
         # 用训练镜像临时起一个容器实测 GPU，避免把真实 GPU 机器误报成 CPU 训练模式。
-        if not gpus and result.get("docker_available") and result.get("image_installed"):
+        if (not gpus and os.getenv("QM_COMPUTE_MODE") != "hybrid"
+                and result.get("docker_available") and result.get("image_installed")):
             gpus = await cls._probe_gpu_via_docker(client, training_image)
 
         result["gpus"] = gpus

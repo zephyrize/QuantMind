@@ -16,6 +16,7 @@ from sqlalchemy import select, text
 from backend.services.api.routers.admin.db import TrainingJobRecord
 from backend.services.api.training_explain import normalize_explain
 from backend.services.api.user_app.middleware.auth import require_admin
+from backend.shared import mac_compute as mac
 from backend.services.engine.training.orchestrator_base import get_orchestrator, REGISTRY
 from backend.services.engine.training.local_docker_orchestrator import (
     LocalDockerOrchestrator,
@@ -569,7 +570,7 @@ async def _apply_window_probe(payload: dict[str, Any], market: str) -> dict[str,
         "probe_ok": bool(node_window.trading_dates),
     }
 
-    if node_id != "local":
+    if node_window.kind == "remote":
         center_window = await wp.probe_center_window(source, market)
         coverage = wp.coverage_report(center_window, node_window, start=start, end=end)
         report["coverage"] = coverage
@@ -827,6 +828,11 @@ async def submit_training_job(
     context = context_raw if isinstance(context_raw, dict) else {}
     benchmark_hint = str(context.get("benchmark") or "SH000300").strip()
     market = _resolve_market(context.get("market"), benchmark_hint)
+    try:
+        node_id = mac.resolve_node(payload.get("node_id"))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    payload = {**payload, "node_id": node_id}
     payload, allowed_features = await _resolve_quantdb_factor_payload(payload, market)
     # 探针模式：窗口与切分来自数据本身（本地直读 / 远程 SSH 探针），
     # 与因子目录的草稿·发布状态无关；远程节点成段缺数据在此拦截。
@@ -841,6 +847,15 @@ async def submit_training_job(
     # 用户级私有池（global 池不需要，但带着无副作用）。
     normalized_payload["tenant_id"] = tenant_id
     normalized_payload["user_id"] = user_id
+    try:
+        orchestrator = get_orchestrator(node_id=node_id)
+        if node_id == "local-native":
+            normalized_payload["context"]["market"] = market
+            orchestrator.validate(normalized_payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     async with get_session() as session:
         record = TrainingJobRecord(
@@ -863,9 +878,6 @@ async def submit_training_job(
         progress=0,
     )
 
-    # 训练节点选择（payload.node_id: "local" 或 "autodl-xxx"，默认本地）
-    node_id = str(normalized_payload.get("node_id") or payload.get("node_id") or "local")
-    orchestrator = get_orchestrator(node_id=node_id)
     logger.warning(f"[SYSTEM] Dispatching training job {run_id}. node={node_id} payload_keys={list(normalized_payload.keys())}")
     REGISTRY.register(
         orchestrator.launch_training_job(run_id=run_id, payload=normalized_payload),
@@ -873,9 +885,12 @@ async def submit_training_job(
     )
 
     # 预检特征可用性，告知前端哪些特征在 parquet 中不存在
-    valid_features, missing_features = LocalDockerOrchestrator._filter_features_by_parquet(
-        run_id, normalized_payload.get("features", [])
-    )
+    if normalized_payload.get("factor_source"):
+        valid_features, missing_features = normalized_payload["features"], []
+    else:
+        valid_features, missing_features = LocalDockerOrchestrator._filter_features_by_parquet(
+            run_id, normalized_payload.get("features", [])
+        )
 
     return {
         "runId": run_id,
@@ -909,7 +924,7 @@ async def cancel_training_run(run_id: str, current_user: dict[str, Any]) -> dict
             TrainingJobRecord.tenant_id == tenant_id,
             TrainingJobRecord.user_id == user_id,
         )
-        record = (await session.execute(stmt)).scalar_one_or_none()
+        record = (await session.execute(stmt.with_for_update())).scalar_one_or_none()
 
         if not record:
             raise HTTPException(status_code=404, detail="Training run not found")
@@ -921,11 +936,16 @@ async def cancel_training_run(run_id: str, current_user: dict[str, Any]) -> dict
                 detail=f"Training run is not cancelable (status={status or 'unknown'})",
             )
 
+        native = (record.request_payload or {}).get("node_id") == "local-native"
         record.status = "cancelled"
         record.logs = (record.logs or "") + "[SYSTEM] 训练已被用户取消\n"
         record.progress = max(int(record.progress or 0), 0)
         await session.commit()
 
+    if native and mac.QUEUE.is_dir():
+        job = mac.QUEUE / run_id
+        job.mkdir(exist_ok=True)
+        (job / "cancel").touch()
     _training_log_stream.mark_cancel_requested(run_id)
     REGISTRY.cancel(run_id)
     # REGISTRY.cancel 会杀掉该 run 的轮询协程（含负责 resume 的 _poll_container），
@@ -1168,10 +1188,13 @@ async def complete_training_run(
 
     async with get_session() as session:
         record = (
-            await session.execute(select(TrainingJobRecord).where(TrainingJobRecord.id == run_id))
+            await session.execute(select(TrainingJobRecord).where(TrainingJobRecord.id == run_id).with_for_update())
         ).scalar_one_or_none()
         if not record:
             raise HTTPException(status_code=404, detail="Training run not found")
+        native = (record.request_payload or {}).get("node_id") == "local-native"
+        if record.status == "cancelled" or (native and record.status in ("completed","failed")):
+            return {"ok": True, "runId": run_id, "status": record.status}
 
         normalized_result, validation_error = _normalize_training_result_payload(
             result,
@@ -1266,6 +1289,9 @@ async def complete_training_run(
                     status=status,
                     progress=100,
                 )
+
+    if native:
+        return {"ok": True, "runId": run_id, "status": status}
 
     # 训练完成后立即清理容器，避免面板长期堆积 Exited 的 qm-train-* 容器
     container_name = f"qm-train-{run_id}"

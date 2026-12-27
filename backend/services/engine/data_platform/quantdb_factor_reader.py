@@ -607,7 +607,10 @@ class QuantDBFactorReader:
             )
 
         duckdb = self._duckdb()
-        con = duckdb.connect(config={"memory_limit": "8GB", "threads": "4"})
+        con = duckdb.connect(config={
+            "memory_limit": f"{int(os.getenv('QM_WORKER_DUCKDB_MEMORY_GIB', '8'))}GB",
+            "threads": os.getenv("QM_WORKER_DUCKDB_THREADS", "4"),
+        })
         try:
             date_expr = factor_date
             from_clause = f"{factor_relation} AS f"

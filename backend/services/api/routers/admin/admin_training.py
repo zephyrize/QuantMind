@@ -16,6 +16,7 @@ from backend.services.api.routers.admin.db import TrainingJobRecord
 from backend.services.api.user_app.middleware.auth import require_admin
 from backend.services.engine.training.local_docker_orchestrator import LocalDockerOrchestrator
 from backend.services.engine.training.training_log_stream import TrainingRunLogStream
+from backend.shared import mac_compute as mac
 from backend.shared.database_manager_v2 import get_session
 from backend.shared.model_registry import model_registry_service
 from .admin_training_utils import *
@@ -244,6 +245,11 @@ async def list_training_nodes(
         "error": local_status.get("error") or local_status.get("docker_error"),
         "status": local_status,
     }]
+    if mac.enabled():
+        nodes[0].update(id="local-docker", name="本地 Docker CPU",
+                        description="本机 Docker CPU 容器训练")
+        nodes.extend([mac.status(), mac.status("local-mps")])
+        nodes.sort(key=lambda n: n["id"] != mac.resolve_node("local"))
     for n in load_training_nodes():
         node_id = n["id"]
         n_status = status_map.get(node_id) or {}
@@ -280,7 +286,11 @@ async def test_training_node(
     body: {"node_id": "autodl-1"}，连接配置从节点配置表读取。
     """
     node_id = str((body or {}).get("node_id") or "autodl-1")
-    if node_id == "local":
+    node_id = mac.resolve_node(node_id)
+    if node_id in ("local-native", "local-mps"):
+        status = mac.status(node_id)
+        return {"success": status["available"], "node": node_id, "status": status}
+    if node_id in ("local", "local-docker"):
         from backend.services.engine.training.node_manager import NodeStatus
         status = await NodeStatus.collect_local()
         return {
@@ -309,8 +319,11 @@ async def get_training_node_status(
     """
     from backend.services.engine.training.node_manager import NodeStatus, get_node_config
 
-    if node_id == "local":
-        return await NodeStatus.collect_local()
+    node_id = mac.resolve_node(node_id)
+    if node_id in ("local-native", "local-mps"):
+        return mac.status(node_id)
+    if node_id in ("local", "local-docker"):
+        return {**await NodeStatus.collect_local(), "id": node_id}
 
     node = get_node_config(node_id)
     if not node:

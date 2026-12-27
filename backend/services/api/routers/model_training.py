@@ -725,7 +725,7 @@ async def get_data_window(
     split = wp.build_split_from_window(window, probe_payload)
 
     coverage = None
-    if node != "local" and window.trading_dates and span:
+    if window.kind == "remote" and window.trading_dates and span:
         center_window = await wp.probe_center_window(source, market_upper, force=refresh)
         coverage = wp.coverage_report(
             center_window, window, start=span[0], end=span[1]

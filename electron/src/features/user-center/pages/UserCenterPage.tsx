@@ -23,7 +23,7 @@ const UserCenterPage: React.FC = () => {
   const dispatch = useAppDispatch();
   const [activeTab, setActiveTab] = useState('profile');
   const [syncTimeout, setSyncTimeout] = useState(false);
-  const [avatarLoadError, setAvatarLoadError] = useState(false);
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string>();
   const contentScrollRef = useRef<HTMLDivElement>(null);
 
   // 支持通过 URL search 参数（如 /user-center?tab=quantdb-key）直接切换 Tab
@@ -154,6 +154,8 @@ const UserCenterPage: React.FC = () => {
 
   // 获取用户档案数据
   const { profile, isLoading: profileLoading, lastFetchedAt } = useProfile(userId);
+  const avatarUrl = profile?.avatar;
+  const showAvatar = avatarUrl && !avatarUrl.includes('default_avatar.png') && avatarUrl !== failedAvatarUrl;
 
   const lastFetchedAtLabel = lastFetchedAt ? new Date(lastFetchedAt).toLocaleString() : '';
   const handleTabChange = (key: string) => {
@@ -296,12 +298,13 @@ const UserCenterPage: React.FC = () => {
               ) : (
                 <div className="flex items-center gap-10">
                   <div className="relative group">
-                    <div className="w-24 h-24 rounded-3xl bg-white border-4 border-white shadow-xl flex items-center justify-center overflow-hidden">
+                    <div className="w-24 h-24 rounded-3xl bg-white border-4 border-white shadow-sm flex items-center justify-center overflow-hidden">
                       <img
-                        src={profile?.avatar && !profile.avatar.includes('default_avatar.png') && !avatarLoadError ? profile.avatar : defaultLogo}
+                        key={avatarUrl}
+                        src={showAvatar ? avatarUrl : defaultLogo}
                         alt="Avatar"
                         className="w-full h-full object-cover"
-                        onError={() => setAvatarLoadError(true)}
+                        onError={showAvatar ? () => setFailedAvatarUrl(avatarUrl) : undefined}
                       />
                     </div>
                     <div className="absolute -bottom-1 -right-1 w-6 h-6 bg-emerald-500 border-2 border-white rounded-full shadow-sm" />

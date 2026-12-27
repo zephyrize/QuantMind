@@ -1,0 +1,86 @@
+x-quantdb-volume: &quantdb-volume
+  type: bind
+  source: ./data/quantdb
+  target: /data/quantdb
+  bind:
+    create_host_path: false
+
+x-local-compute: &local-compute
+  QM_COMPUTE_MODE: ${QM_COMPUTE_MODE:-legacy}
+  QM_TRAIN_SUGGEST_DAYS: ${QM_TRAIN_SUGGEST_DAYS:-0}
+  QM_TRAIN_LOCAL_TARGET: ${QM_TRAIN_LOCAL_TARGET:-local-docker}
+  QM_INFER_LOCAL_TARGET: ${QM_INFER_LOCAL_TARGET:-local-docker}
+  TRAINING_PAUSE_OTHERS: "${TRAINING_PAUSE_OTHERS:-false}"
+  TRAINING_PROTECTED_NAME_PREFIXES: quantmind,qwenpaw,qm-train-,docker-redis-,docker-mysql-,docker-es01-,docker-minio-
+  TRAINING_DOCKER_MEMORY_GIB: ${TRAINING_DOCKER_MEMORY_GIB:-0}
+  TRAIN_NTHREADS: ${TRAIN_NTHREADS:-4}
+  TRAIN_IC_WORKERS: ${TRAIN_IC_WORKERS:-1}
+
+services:
+  quantmind:
+    image: quantmind-oss:local-${QUANTMIND_LOCAL_ARCH:-${QUANTMIND_LOCAL_NATIVE_ARCH:-arm64}}
+    platform: linux/${QUANTMIND_LOCAL_ARCH:-${QUANTMIND_LOCAL_NATIVE_ARCH:-arm64}}
+    build:
+      args:
+        TORCH_DEVICE: cpu
+        PIP_INDEX_URL: https://pypi.org/simple/
+        PIP_TRUSTED_HOST: ""
+        APT_MIRROR: deb.debian.org
+    environment:
+      <<: *local-compute
+      HOST_PROJECT_PATH: ${PWD}
+      TRAINING_IMAGE: quantmind-oss:local-${QUANTMIND_LOCAL_ARCH:-${QUANTMIND_LOCAL_NATIVE_ARCH:-arm64}}
+      AI_IDE_RUNNER_IMAGE: quantmind-oss:local-${QUANTMIND_LOCAL_ARCH:-${QUANTMIND_LOCAL_NATIVE_ARCH:-arm64}}
+      QUANTMIND_ENABLE_WEB_UPDATE: "false"
+    volumes:
+      - *quantdb-volume
+      - ./.qm-mac/queue:/run/qm-mac
+    ports: !override
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8001:8001"
+      - "127.0.0.1:8002:8002"
+      - "127.0.0.1:8003:8003"
+
+  celery-worker:
+    image: quantmind-oss:local-${QUANTMIND_LOCAL_ARCH:-${QUANTMIND_LOCAL_NATIVE_ARCH:-arm64}}
+    platform: linux/${QUANTMIND_LOCAL_ARCH:-${QUANTMIND_LOCAL_NATIVE_ARCH:-arm64}}
+    environment:
+      <<: *local-compute
+      HOST_PROJECT_PATH: ${PWD}
+      TRAINING_IMAGE: quantmind-oss:local-${QUANTMIND_LOCAL_ARCH:-${QUANTMIND_LOCAL_NATIVE_ARCH:-arm64}}
+    volumes:
+      - *quantdb-volume
+      - ./.qm-mac/queue:/run/qm-mac
+
+  celery-beat:
+    image: quantmind-oss:local-${QUANTMIND_LOCAL_ARCH:-${QUANTMIND_LOCAL_NATIVE_ARCH:-arm64}}
+    platform: linux/${QUANTMIND_LOCAL_ARCH:-${QUANTMIND_LOCAL_NATIVE_ARCH:-arm64}}
+    volumes:
+      - *quantdb-volume
+
+  data-gateway:
+    image: quantmind-data-gateway:local-${QUANTMIND_LOCAL_ARCH:-${QUANTMIND_LOCAL_NATIVE_ARCH:-arm64}}
+    platform: linux/${QUANTMIND_LOCAL_ARCH:-${QUANTMIND_LOCAL_NATIVE_ARCH:-arm64}}
+    build:
+      args:
+        PIP_INDEX_URL: https://pypi.org/simple/
+        PIP_TRUSTED_HOST: ""
+        APT_MIRROR: deb.debian.org
+
+  qwenpaw:
+    image: quantmind-qwenpaw:local-${QUANTMIND_LOCAL_ARCH:-${QUANTMIND_LOCAL_NATIVE_ARCH:-arm64}}
+    platform: linux/${QUANTMIND_LOCAL_ARCH:-${QUANTMIND_LOCAL_NATIVE_ARCH:-arm64}}
+    build:
+      args:
+        PIP_INDEX_URL: https://pypi.org/simple/
+        DOCKER_CLI_BASE_URL: https://download.docker.com/linux/static/stable
+    volumes:
+      - *quantdb-volume
+    ports: !override
+      - "127.0.0.1:${QWENPAW_PORT:-8088}:8088"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8088/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s

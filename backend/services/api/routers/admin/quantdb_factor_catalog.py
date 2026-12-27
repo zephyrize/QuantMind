@@ -399,6 +399,10 @@ def _training_coverage(source: str, status: dict[str, Any]) -> dict[str, Any]:
     if status["min_date"] and status["max_date"]:
         start = date.fromisoformat(str(status["min_date"]))
         end = date.fromisoformat(str(status["max_date"]))
+        # 只调整新表单的建议区间，保留完整数据范围及所有显式提交日期。
+        days = int(os.getenv("QM_TRAIN_SUGGEST_DAYS", "0"))
+        if days > 0:
+            start = date.fromordinal(max(start.toordinal(), end.toordinal() - days + 1))
         span_days = max((end - start).days, 1)
         # 70% / 15% / 15% chronological split.  The reader filters to actual
         # trading dates, so boundaries may fall on a non-trading day safely.

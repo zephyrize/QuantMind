@@ -18,14 +18,12 @@
 - `POST /api/v1/users/me/phone/bind`
 - `POST /api/v1/users/me/phone/change`
 
-## 其他设置（模拟盘与头像域名）
+## 其他设置
 
 - 模拟盘初始金额：支持以 10 万为步进调整，并受 30 天冷却限制。
-- 头像 COS 访问域名：在“其他设置”中可视化配置，保存后会用于头像 URL 的域名归一化展示与写入。
 
-## 头像上传链路约定（2026-02）
+## 头像上传和展示
 
-- 上传接口：`POST /api/v1/files/upload`（网关转发到 COS 上传服务）。
-- 返回字段：前端优先读取 `data.file_url` + `data.file_key`；若仅返回 `file_key`，前端会自动拼接 `{COS域名}/{file_key}`。
-- 错误处理：当后端返回 `code != 0/200` 时，前端直接透传后端 `message`，避免“未获取到文件URL”这类泛化报错。
-- 本地调试：仅在应急调试时使用 `/api/v1/files/local/*`，正式链路必须走 `/api/v1/files/upload`。
+- 个人中心通过 `POST /api/v1/files/upload` 上传图片，再通过 `PUT /api/v1/profiles/me/profile` 保存 `avatar_url`。
+- OSS 头像保存为 `/uploads/image/...`。Web 开发环境的 Vite 将 `/uploads/` 和 `/api` 转发到同一个网关。生产环境的反向代理也需要转发这两个路径。
+- 排查头像不显示时，检查图片请求的响应类型。即使状态码为 200，返回 `text/html` 也说明拿到的是页面而非图片。

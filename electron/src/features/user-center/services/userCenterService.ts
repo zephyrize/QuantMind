@@ -201,33 +201,15 @@ export class UserCenterService extends BaseApiClient {
   private normalizeAvatarUrl(rawUrl: string, fallbackFileKey = ''): string {
     const input = String(rawUrl || '').trim();
     const fileKey = String(fallbackFileKey || '').replace(/^\/+/, '');
-    const buildFromKey = () => (fileKey ? `${getConfiguredStorageDomain()}/${fileKey}` : '');
-    if (!input) return buildFromKey();
+    // OSS 上传路径入库时保持相对路径，避免把某个客户端的网关地址写入档案。
+    const path = (input || fileKey).replace(/^\/?(?:data\/)?uploads\//, '/uploads/');
+    if (path.startsWith('/uploads/') || path.startsWith('/data/')) return path;
 
-    const storageBase = getConfiguredStorageDomain();
-
-    // 本地存储路径（支持 /uploads/, /data/, data/uploads/ 等格式）
-    if (input.startsWith('/uploads/') || input.startsWith('/data/') || input.startsWith('data/uploads/')) {
-      // 将相对路径转换为绝对路径
-      let normalizedPath = input;
-      if (input.startsWith('data/uploads/')) {
-        normalizedPath = '/' + input.replace('data/', '');
-      }
-
-      // 优先从 axios baseURL 提取
-      const axiosBase = this.axiosInstance.defaults.baseURL || '';
-      let apiBase = axiosBase.split('/api/v1')[0] || '';
-
-      // 如果 axios baseURL 为空，尝试从 SERVICE_ENDPOINTS 获取
-      if (!apiBase) {
-        apiBase = SERVICE_ENDPOINTS.USER_SERVICE.split('/api/v1')[0] || '';
-      }
-
-      if (apiBase) {
-        return `${apiBase}${normalizedPath}`;
-      }
-      return normalizedPath;
+    // 仅返回对象键或域名时才补全地址，已有路径的 URL 原样保留。
+    if (fileKey && (!input || /^https?:\/\/[^/?#]+\/?(?:[?#].*)?$/i.test(input))) {
+      return `${getConfiguredStorageDomain()}/${fileKey}`;
     }
+    if (!input) return '';
 
     // 同源静态资源（默认头像 /logo.png，来自 electron/public）：保持原样，不拼存储域名
     if (input.startsWith('/') && !input.startsWith('//') && !input.startsWith('/api/')) {
@@ -241,13 +223,14 @@ export class UserCenterService extends BaseApiClient {
     // 仅给了 key/path 的情况，统一补存储域名
     if (!/^https?:\/\//i.test(input)) {
       const trimmed = input.replace(/^\/+/, '');
-      if (trimmed) return `${storageBase}/${trimmed}`;
+      if (trimmed) return `${getConfiguredStorageDomain()}/${trimmed}`;
     }
 
     return input;
   }
 
   private mapProfileFromBackend(raw: any): UserProfile {
+    const avatar = this.normalizeAvatarUrl(raw?.avatar_url || raw?.avatar);
     const notificationDefaults = {
       email_notifications: true,
       push_notifications: true,
@@ -271,7 +254,10 @@ export class UserCenterService extends BaseApiClient {
       username: raw?.display_name || raw?.username || '',
       email: raw?.email || '',
       phone: raw?.phone,
-      avatar: this.normalizeAvatarUrl(raw?.avatar_url || raw?.avatar),
+      // Web 走同源代理，桌面端按当前网关加载。
+      avatar: avatar.startsWith('/uploads/') || avatar.startsWith('/data/')
+        ? `${SERVICE_URLS.API_GATEWAY}${avatar}`
+        : avatar,
       bio: raw?.bio,
       location: raw?.location,
       website: raw?.website,
@@ -572,18 +558,13 @@ export class UserCenterService extends BaseApiClient {
 
   // ============ 头像管理 ============
 
-  /**
-   * 上传用户头像
-   * 采用腾讯云COS方案：
-   * 1. 上传文件到COS（通过网关/files/upload接口）
-   * 2. 获取COS URL后更新用户档案
-   */
+  /** 先上传文件，再将头像路径保存到当前用户档案。 */
   async uploadAvatar(
     userId: string,
     file: File,
     onProgress?: (percent: number) => void
   ): Promise<AvatarUploadResponse> {
-    // 1. 上传文件到COS（统一走网关 files 上传接口）
+    // 1. 通过网关上传文件
     const formData = new FormData();
     formData.append('file', file);
     formData.append('user_id', userId);
@@ -641,39 +622,24 @@ export class UserCenterService extends BaseApiClient {
     const fileKey = String(
       uploadPayload.file_key || uploadPayload.file_id || uploadPayload.key || ''
     ).replace(/^\/+/, '');
-    let avatarUrl = this.normalizeAvatarUrl(
+    const avatarUrl = this.normalizeAvatarUrl(
       uploadPayload.avatar_url || uploadPayload.file_url || uploadPayload.url || '',
       fileKey
     );
-
-    // 兜底：若上游只返回了域名，使用 file_key 补齐完整路径
-    if (fileKey) {
-      if (!avatarUrl) {
-        avatarUrl = `${getConfiguredStorageDomain()}/${fileKey}`;
-      } else {
-        try {
-          const parsed = new URL(avatarUrl);
-          if (!parsed.pathname || parsed.pathname === '/') {
-            avatarUrl = `${getConfiguredStorageDomain()}/${fileKey}`;
-          }
-        } catch {
-          avatarUrl = `${getConfiguredStorageDomain()}/${fileKey}`;
-        }
-      }
-    }
 
     if (!avatarUrl) {
       throw new Error('头像上传失败：未获取到文件URL');
     }
 
     // 2. 更新用户档案中的 avatar_url（后端字段）
-    await this.updateUserProfile(userId, {
-      avatar: avatarUrl
-    });
+    const profile = await this.updateUserProfile(userId, { avatar: avatarUrl });
+    if (!profile.avatar || (avatarUrl.startsWith('/uploads/') && !profile.avatar.endsWith(avatarUrl))) {
+      throw new Error('头像上传失败：用户档案未返回新头像');
+    }
 
     const result: AvatarUploadResponse = {
       success: true,
-      avatar_url: avatarUrl,
+      avatar_url: profile.avatar,
       file_key: fileKey,
       file_size: Number(uploadPayload.file_size || file.size || 0),
       upload_time: uploadPayload.upload_time || new Date().toISOString(),

@@ -625,10 +625,11 @@ class InferenceRouterService:
                         pred_file,
                     )
             except Exception as exc:
-                logger.warning(
-                    "[InferenceRouter] pred.parquet 回写失败（信号已落库，忽略）: %s",
-                    exc,
-                )
+                logger.exception("[InferenceRouter] pred.parquet 回写失败")
+                result.success = False
+                result.exit_code = 1
+                result.failure_stage = "pred_merge"
+                result.error = f"信号已落库，pred.parquet 回写失败：{exc}"
 
         # 系统内置 model_qlib/alpha158 兜底链已废弃：用户模型失败时不再补位。
         if result.success and model_source in _INDEPENDENT_MODEL_SOURCES:

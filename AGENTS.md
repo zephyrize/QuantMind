@@ -16,6 +16,10 @@ QuantMind 是一个量化交易平台，后端为 Python（FastAPI），前端�
 | stream | 8003 | 实时行情、WebSocket 推送 |
 | mcp | 8010 | 远程 MCP（Streamable HTTP）：训练/推理/因子/回测的工具适配层，AK/SK 鉴权，业务真源仍在 api/engine |
 
+## 项目规则
+
+执行任务前遵循 [RULES.md](RULES.md)。每次测试在项目根目录 `gpt-tests/` 下单独建目录，所有测试临时文件放在该目录。无法指定位置的产物必须在本次子目录的 `README.md` 记录实际位置和清理说明。项目中不新增回归测试代码文件。
+
 ## 常用命令
 
 ### 后端

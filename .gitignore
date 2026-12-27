@@ -279,3 +279,7 @@ config/training_nodes.yaml
 
 # Windows 保留名残留文件（误重定向产生，不跟踪）
 /nul
+
+/.qm-mac/
+
+/gpt-tests/

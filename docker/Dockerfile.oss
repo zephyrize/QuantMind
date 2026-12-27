@@ -125,6 +125,14 @@ RUN --mount=type=cache,target=/root/.cache/pip,id=quantmind-pip \
 RUN --mount=type=cache,target=/root/.cache/pip,id=quantmind-pip \
     python -m pip install --root-user-action=ignore "quantdb-sdk==0.5.2"
 
+# PyPI 未发布 0.9.7 的 Linux ARM64 wheel。用镜像内的 NumPy 头文件构建扩展。
+ARG TARGETARCH
+RUN --mount=type=cache,target=/root/.cache/pip,id=quantmind-pip \
+    if [ "$TARGETARCH" = arm64 ]; then \
+        python -m pip install --root-user-action=ignore --no-build-isolation \
+            'pyqlib @ https://codeload.github.com/microsoft/qlib/tar.gz/refs/tags/v0.9.7'; \
+    fi
+
 # 修复 qlib 0.9.7 bug: position.py 中 price=None 导致 TypeError
 COPY docker/patch_qlib.py /tmp/patch_qlib.py
 RUN python /tmp/patch_qlib.py && rm /tmp/patch_qlib.py

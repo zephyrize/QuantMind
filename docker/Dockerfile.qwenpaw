@@ -7,15 +7,18 @@
 FROM agentscope/qwenpaw:latest
 
 # reportlab：安装到 QwenPaw 自带 venv（容器内 python 即 /app/venv/bin/python）
+ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple/
 RUN /app/venv/bin/pip install --no-cache-dir \
-    -i https://pypi.tuna.tsinghua.edu.cn/simple/ reportlab
+    -i "$PIP_INDEX_URL" reportlab
 
 # docker CLI 静态二进制（版本与宿主机 Docker Engine 保持一致）
 ARG DOCKER_CLI_VERSION=29.7.2
+ARG DOCKER_CLI_BASE_URL=https://mirrors.aliyun.com/docker-ce/linux/static/stable
 RUN curl -fsSL \
-    "https://mirrors.aliyun.com/docker-ce/linux/static/stable/x86_64/docker-${DOCKER_CLI_VERSION}.tgz" \
+    "$DOCKER_CLI_BASE_URL/$(uname -m)/docker-${DOCKER_CLI_VERSION}.tgz" \
     -o /tmp/docker.tgz \
     && tar -xzf /tmp/docker.tgz -C /tmp docker/docker \
     && mv /tmp/docker/docker /usr/local/bin/docker \
     && chmod +x /usr/local/bin/docker \
+    && /usr/local/bin/docker --version \
     && rm -f /tmp/docker.tgz

@@ -312,18 +312,24 @@ export const ModelTrainingPage: React.FC = () => {
   const isDirectCatalogReady = !isQuantDBMarket(currentMarket) || (
     !!factorCatalogVersion && dataCoverage?.ready === true
   );
-  const isSelectedNodeReady = selectedNodeObj
+  const nativeUnsupported = selectedNode === 'local-native' && (
+    currentMarket !== 'CN' || params.model_type !== 'lightgbm' ||
+    params.model_types.length > 1 || params.prediction_mode === 'quantile'
+  );
+  const isSelectedNodeReady = !nativeUnsupported && (selectedNodeObj
     ? NODE_READY.has(String(selectedNodeObj.readiness || ''))
-    : trainingNodes.length === 0;
+    : trainingNodes.length === 0);
   const isReadyToTrain = selectedFeatures.length > 0 && target.horizonDays >= 1 && totalDays > 0 && isDirectCatalogReady && isSelectedNodeReady;
   // 只看本页训练态，不用后端残留的 pending 把「开始训练」锁死
   const isTrainingInProgress = trainingStatus === 'running';
   const disableStartTraining = (isTrainingInProgress || !isSelectedNodeReady) && currentStep === 3;
   const startDisabledReason = isTrainingInProgress
     ? '训练任务进行中'
-    : !isSelectedNodeReady
-      ? `当前节点未就绪（${selectedNodeObj?.readiness_label || '检测中'}）。请在左侧选择已就绪的 AutoDL 节点，或点刷新。`
-      : '';
+    : nativeUnsupported
+      ? 'macOS CPU 目前支持 A 股单模型 LightGBM 点预测，当前配置请选择本地 Docker。'
+      : !isSelectedNodeReady
+        ? selectedNodeObj?.error || '当前节点未就绪，请刷新或手动选择已就绪的节点。'
+        : '';
 
   // 自动 displayName
   useEffect(() => {
@@ -402,13 +408,10 @@ export const ModelTrainingPage: React.FC = () => {
   useEffect(() => {
     if (trainingNodes.length === 0) return;
     const current = trainingNodes.find((n) => n.id === selectedNode);
-    if (current && NODE_READY.has(String(current.readiness || ''))) return;
-    const preferred = trainingNodes.find((n) => n.type === 'remote' && n.readiness === 'ready')
-      || trainingNodes.find((n) => n.readiness === 'ready')
-      || trainingNodes.find((n) => n.type === 'remote' && NODE_READY.has(String(n.readiness || '')));
-    if (preferred && preferred.id !== selectedNode) {
-      setSelectedNode(preferred.id);
-    }
+    // 兼容旧版 local 选项。节点离线时保留用户选择，不能自动转投云端。
+    if (current) return;
+    const preferred = trainingNodes.find((n) => n.type === 'local');
+    if (preferred) setSelectedNode(preferred.id);
   }, [trainingNodes, selectedNode]);
 
   // 直读市场（CN/HK）训练目录完全由后端发布版本驱动；不回退到任何内置字段。
@@ -568,7 +571,7 @@ export const ModelTrainingPage: React.FC = () => {
       return;
     }
     if (!isReadyToTrain) {
-      message.warning(isQuantDBMarket(currentMarket) ? '数据源、映射版本或覆盖范围尚未就绪' : '配置不完整');
+      message.warning(startDisabledReason || (isQuantDBMarket(currentMarket) ? '数据源、映射版本或覆盖范围尚未就绪' : '配置不完整'));
       return;
     }
     clearTimers();
@@ -1002,6 +1005,7 @@ export const ModelTrainingPage: React.FC = () => {
                     placeholder="选择训练节点"
                     options={trainingNodes.map((node) => ({
                       value: node.id,
+                      disabled: node.id === 'local-mps',
                       label: `${node.type === 'remote' ? '☁️' : '💻'} ${node.name} · ${node.readiness_label || (node.online ? '就绪' : '离线')}`,
                     }))}
                   />
@@ -1009,6 +1013,9 @@ export const ModelTrainingPage: React.FC = () => {
                     <div className="mt-2 text-[10px] text-slate-500 truncate">
                       {selectedNodeObj.status_desc || selectedNodeObj.gpu_summary || (selectedNodeObj.type === 'remote' ? '远程 GPU 节点' : '本地 Docker 节点')}
                     </div>
+                  )}
+                  {nativeUnsupported && (
+                    <div className="mt-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-700">{startDisabledReason}</div>
                   )}
                   {selectedNodeObj && ['offline', 'warning'].includes(selectedNodeObj.readiness) && (
                     <details className="mt-2 text-[10px] text-amber-700">

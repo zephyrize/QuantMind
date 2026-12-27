@@ -1094,7 +1094,7 @@ def main() -> int:
             logger.info("=== Auto Factor Selection: top-%d ===", n_top)
             # 特征选择属于拟合过程的一部分：只能看到训练段。此前直接把完整
             # train/valid/test df 传入，会让 test 标签影响入选因子及最终样本外指标。
-            selection_train_df, _, _ = _split_data(df, cfg)
+            selection_train_df = _split_data(df, cfg)[0]
             valid_features, factor_selection_report = select_top_factors(
                 selection_train_df, valid_features, label_col="label",
                 n_top=n_top, ic_threshold=ic_thresh,
@@ -1104,6 +1104,7 @@ def main() -> int:
                 "Selected %d features from training segment only (%d rows)",
                 len(valid_features), len(selection_train_df),
             )
+            del selection_train_df
             if factor_selection_report:
                 _log_factor_selection_summary(factor_selection_report)
 

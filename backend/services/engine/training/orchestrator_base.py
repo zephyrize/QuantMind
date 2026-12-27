@@ -27,17 +27,29 @@ class TrainingOrchestrator(ABC):
 def get_orchestrator(node_id: str | None = None) -> TrainingOrchestrator:
     """根据 node_id 返回对应训练编排器。
 
-    - node_id 为空 / "local" → LocalDockerOrchestrator（默认，现有逻辑）
+    - local 默认走 Docker，hybrid 下按 QM_TRAIN_LOCAL_TARGET 解析
+    - local-native 使用 Mac CPU，local-docker 显式使用本机容器 CPU
     - node_id 以 "autodl" 开头 → RemoteSSHOrchestrator（AutoDL 远程 GPU）
       按 node_id 从节点配置表（config/training_nodes.yaml）取 SSH 参数，
       支持多台 AutoDL 各自独立配置。
     """
-    if node_id and node_id.startswith("autodl"):
+    from backend.shared.mac_compute import resolve_node
+
+    node_id = resolve_node(node_id)
+    if node_id == "local-native":
+        from .native_orchestrator import NativeOrchestrator
+
+        return NativeOrchestrator()
+    if node_id == "local-mps":
+        raise ValueError("Apple GPU 训练尚未开放，请选择本地 CPU")
+    if node_id.startswith("autodl"):
         from backend.services.engine.training.node_manager import get_node_config
         from backend.services.engine.training.remote_ssh_orchestrator import RemoteSSHOrchestrator
 
         node_config = get_node_config(node_id)
         return RemoteSSHOrchestrator(node_id=node_id, node_config=node_config)
+    if node_id not in ("local", "local-docker"):
+        raise ValueError(f"未知训练节点 {node_id}")
     from backend.services.engine.training.local_docker_orchestrator import LocalDockerOrchestrator
 
     return LocalDockerOrchestrator()

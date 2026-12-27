@@ -253,7 +253,7 @@ async def _load_rolling_context(
         window = await wp.probe_data_window(node_id, probe_source, market=market)
     except Exception as exc:  # noqa: BLE001 - 远程节点失联等，转友好 422
         logger.warning("[RollingRetrain] 探针失败 model=%s node=%s: %s", model_id, node_id, exc)
-        if node_id != "local":
+        if node_id.startswith("autodl"):
             raise HTTPException(
                 status_code=422,
                 detail=(

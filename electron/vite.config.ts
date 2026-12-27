@@ -7,6 +7,7 @@ import react from '@vitejs/plugin-react';
 // Web 部署使用相对路径，通过 Nginx 代理访问后端
 // Electron 桌面版使用绝对路径
 const apiBase = process.env.VITE_API_URL || process.env.VITE_API_BASE_URL || '';
+const apiProxyTarget = process.env.VITE_API_URL || 'http://localhost:8000';
 const wsBase = process.env.VITE_WS_BASE_URL || '';
 const pkgVersion = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'package.json'), 'utf-8')
@@ -105,7 +106,12 @@ export default defineConfig(({ mode }) => {
       host: '0.0.0.0', // 允许外部访问
       proxy: {
         '/api': {
-          target: process.env.VITE_API_URL || 'http://localhost:8000',
+          target: apiProxyTarget,
+          changeOrigin: true,
+        },
+        // 本地存储的头像由 API 网关提供，不能回退到 Vite 的 index.html。
+        '/uploads/': {
+          target: apiProxyTarget,
           changeOrigin: true,
         },
         '/ws': {

@@ -10,21 +10,23 @@
 # （容器内 127.0.0.1:8088 才是 QwenPaw 自身；scripts/skills 已 bind mount）。
 #
 # 用法：
-#   bash deploy/sync-qwenpaw-skills.sh [--step-label "5/5"]
+#   bash deploy/sync-qwenpaw-skills.sh [--step-label "5/5"] [--strict]
 # 环境：
 #   QUANTMIND_PROJECT_DIR / PROJECT_DIR  项目根（默认本脚本上一级）
 #   QUANTMIND_SKIP_SKILLS=true          跳过
 #   QWENPAW_AGENT_ID                    默认 default
-# 退出码：永远 0（失败只告警，不阻断部署主流程）
+# 默认失败只告警。--strict 让调用方可检测失败。
 # ============================================================================
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="${QUANTMIND_PROJECT_DIR:-${PROJECT_DIR:-$(cd "$SCRIPT_DIR/.." && pwd)}}"
 STEP_LABEL=""
+FAILURE_STATUS=0
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --step-label) STEP_LABEL="${2:-}"; shift 2 ;;
+        --strict) FAILURE_STATUS=1; shift ;;
         *) shift ;;
     esac
 done
@@ -38,7 +40,7 @@ notify() {
     if [[ -f "$helper" ]]; then
         bash "$helper" "$level" "$title" "$message" >/dev/null 2>&1 || true
     else
-        log "事件留痕跳过（缺 $helper）：[$level] $title"
+        log "事件留痕跳过（缺 ${helper}）：[$level] $title"
     fi
 }
 
@@ -52,7 +54,7 @@ log "${PREFIX}同步 QwenPaw 技能与人格（经 docker exec qwenpaw）"
 if ! docker ps --format '{{.Names}}' | grep -qx qwenpaw; then
     log '  qwenpaw 未运行，跳过（启动后手动：bash scripts/quantbot_init.sh）'
     notify warning 'QwenPaw 技能/人格未同步' 'qwenpaw 容器未运行'
-    exit 0
+    exit "$FAILURE_STATUS"
 fi
 
 # 探活：只认容器内环回，不依赖宿主端口映射（updater / 防火墙都不影响）。
@@ -68,7 +70,7 @@ done
 if [[ "$ready" != "true" ]]; then
     log '  qwenpaw 容器内 /health 60s 未就绪，跳过（稍后手动：bash scripts/quantbot_init.sh）'
     notify warning 'QwenPaw 技能/人格未同步' 'qwenpaw 容器内 /health 60s 内未就绪'
-    exit 0
+    exit "$FAILURE_STATUS"
 fi
 
 sync_out=""
@@ -77,14 +79,18 @@ if ! sync_out="$(docker exec \
     -e QWENPAW_AGENT_ID="${QWENPAW_AGENT_ID:-default}" \
     qwenpaw bash /app/scripts/quantbot_init.sh 2>&1)"; then
     printf '%s\n' "$sync_out" | tail -20
-    log '  QwenPaw 技能/人格同步失败（不阻断；稍后手动：bash scripts/quantbot_init.sh）'
+    log '  QwenPaw 技能/人格同步失败（稍后手动：bash scripts/quantbot_init.sh）'
     notify warning 'QwenPaw 技能/人格同步失败' \
         "$(printf '%s' "$sync_out" | tail -5 | tr '\n' ' ')"
-    exit 0
+    exit "$FAILURE_STATUS"
 fi
 
 printf '%s\n' "$sync_out" | tail -5
-docker restart qwenpaw >/dev/null
+if ! docker restart qwenpaw >/dev/null; then
+    log '  技能已同步，重启 QwenPaw 失败'
+    notify warning 'QwenPaw 重启失败' '技能已同步，请检查 qwenpaw 容器状态'
+    exit "$FAILURE_STATUS"
+fi
 sleep 5
 stat="$(docker exec qwenpaw qwenpaw skills list 2>/dev/null | tail -1 || true)"
 log "  技能与人格同步完成：${stat:-状态未知，请手动确认（docker exec qwenpaw qwenpaw skills list）}"

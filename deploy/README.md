@@ -5,10 +5,11 @@
 | 方式 | 适用场景 | 入口 |
 | --- | --- | --- |
 | 完整部署 | 从 CDN 下载完整业务数据、模型与 Qlib 数据包，一键迁移；开箱即用 | `full-deploy.sh` |
+| 本地源码部署 | 在 macOS 上构建原生架构镜像，接入本地 ModelScope 数据 | [本地源码部署](local-source.md) |
 | 一键更新 | 已部署服务器更新代码和核心服务 | `update.sh` |
 | AutoDL GPU 训练 | 主节点已就绪，把模型训练卸到 AutoDL 显卡实例（免 Docker） | `autodl/README.md` |
 
-所有脚本支持 Ubuntu 22.04 / 24.04，默认项目目录为 `/opt/quantmind`。完整说明（含 AutoDL 节点）见 **[docs/部署指南.md](../docs/部署指南.md)**。
+服务器部署脚本支持 Ubuntu 22.04 / 24.04，默认项目目录为 `/opt/quantmind`。完整说明（含 AutoDL 节点）见 **[docs/部署指南.md](../docs/部署指南.md)**。
 
 ## 完整部署
 

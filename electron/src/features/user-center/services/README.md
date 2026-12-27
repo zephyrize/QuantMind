@@ -6,14 +6,11 @@
 - 归属路径：electron\src\features\user-center\services
 - 修改本目录代码后请同步更新本 README
 
-## 头像 URL 域名归一化
+## 头像路径
 
-- `userCenterService` 会对头像 URL 做域名归一化：
-  - `*.cos.*.myqcloud.com` 与网关本地上传地址会统一转换到自定义 COS 域名。
-- 自定义域名来源优先级：
-  1. 用户中心“其他设置”中保存的本地配置（`localStorage` 键：`user_center_avatar_cos_domain`）
-  2. 环境变量 `TENCENT_COS_URL` / `VITE_TENCENT_COS_URL`
-  3. 默认值 `https://cos.quantmind.cloud`
+- 本地上传优先使用 `file_url`，缺失时支持从 `uploads/...` 格式的 `file_key` 补全路径。保存时保留 `/uploads/...`，读取时 Web 使用同源路径，Electron 使用当前 API 网关地址。
+- 上传完成后校验档案接口返回的本地头像路径，使用档案中的头像更新界面。
+- 已有完整路径的 HTTP(S) 地址直接使用。其他对象键通过 `getConfiguredStorageDomain()` 补全域名。
 
 ## 策略列表接口兼容（2026-02-20）
 
