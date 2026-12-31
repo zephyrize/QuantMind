@@ -24,6 +24,7 @@ trap 'exit 143' TERM
 
 require_host() {
     [[ $(uname -s) == Darwin ]] || die '请在 macOS 上运行此脚本。'
+    source scripts/activate-quant.sh
     local tool endpoint os architecture memory cpus
     for tool in docker python3; do
         command -v "$tool" >/dev/null || die "缺少 ${tool}，请先安装。"
@@ -315,7 +316,6 @@ main() {
     prepare_qlib
     log '6/6 启动服务、核验数据库与 API、同步 QuantBot 技能'
     if [[ "$(uname -s)" == Darwin ]] && grep -Eq '^QM_COMPUTE_MODE=hybrid[[:space:]]*$' .env; then
-        [[ -x .venv-mac/bin/python ]] || die '请先运行 bash scripts/mac-compute.sh install 安装 Mac 依赖。'
         bash scripts/mac-compute.sh start
     fi
     start_services "$wait_timeout"

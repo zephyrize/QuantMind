@@ -222,9 +222,11 @@ export const ModelTrainingPage: React.FC = () => {
   const [settingDefaultModel, setSettingDefaultModel] = useState(false);
   const [draftSavedAt, setDraftSavedAt] = useState<string>('');
   const [trainingNodes, setTrainingNodes] = useState<any[]>([]);
-  const [selectedNode, setSelectedNode] = useState<string>(
-    () => localStorage.getItem(NODE_STORAGE_KEY) || 'local'
-  );
+  const [selectedNode, setSelectedNode] = useState<string>(() => {
+    // 本地节点每次进入页面时跟随服务端默认值，兼容旧版缓存的具体节点。
+    const saved = localStorage.getItem(NODE_STORAGE_KEY);
+    return !saved || saved.startsWith('local-') ? 'local' : saved;
+  });
   const [nodesLoading, setNodesLoading] = useState(false);
   // 训练时长预算（分钟）。前端已移除配置入口，固定透传 720（宽于编排器默认 120，
   // 为 GRU/LSTM 等 DL 模型在 CPU 上的长训练留出余量），如需调整改这里。
@@ -357,7 +359,11 @@ export const ModelTrainingPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (selectedNode) localStorage.setItem(NODE_STORAGE_KEY, selectedNode);
+    if (selectedNode.startsWith('local-') || selectedNode === 'local') {
+      localStorage.removeItem(NODE_STORAGE_KEY);
+    } else if (selectedNode) {
+      localStorage.setItem(NODE_STORAGE_KEY, selectedNode);
+    }
   }, [selectedNode]);
 
   // 探针：直接读本地/远程节点的真实数据窗口（时间切分唯一来源）。

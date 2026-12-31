@@ -1,15 +1,18 @@
 # 在 macOS 上从本地源码部署 QuantMind
 
-在仓库根目录使用 Docker Desktop、Buildx、Compose 2.24.4 或更新版本以及 `python3`。从当前工作树构建核心后端、数据网关和 QuantBot 的 QwenPaw 扩展。PostgreSQL、Redis、Huntly 和 RSSHub 从各自的 Docker Hub 仓库拉取。构建依赖来自 Docker Hub、Debian、PyPI、PyTorch、Microsoft Qlib 的 GitHub 发布和 Docker 官方下载站。
+在仓库根目录使用 Docker Desktop、Buildx、Compose 2.24.4 或更新版本以及 Conda 的 `quant` 环境（Python 3.12）。从当前工作树构建核心后端、数据网关和 QuantBot 的 QwenPaw 扩展。PostgreSQL、Redis、Huntly 和 RSSHub 从各自的 Docker Hub 仓库拉取。构建依赖来自 Docker Hub、Debian、PyPI、PyTorch、Microsoft Qlib 的 GitHub 发布和 Docker 官方下载站。
 
 ## 构建并启动
 
 先预检 Docker、架构、Compose 配置、端口、数据集和 Qlib 缓存，再构建部署。`--check` 只检查本机环境和数据。首次部署生成 `.env`，重跑时复用已有 `.env` 和数据卷。
 
 ```bash
+conda activate quant
 bash deploy-local.sh --check
 bash deploy-local.sh
 ```
+
+脚本会在当前子进程激活 `quant` 运行宿主机检查。默认使用 Docker 训练。若要启用原生计算，先按 [Mac 计算说明](../docs-local/mac-compute.md) 安装依赖。
 
 每次运行都会执行三个应用镜像的本地构建，BuildKit 可以复用缓存层。Apple Silicon 上核心后端与 Celery 共用 `quantmind-oss:local-arm64`，网关与 QwenPaw 扩展分别打上 `quantmind-data-gateway:local-arm64` 和 `quantmind-qwenpaw:local-arm64`。本地服务端口绑定到 `127.0.0.1`。Docker Desktop 的代理和镜像加速使用已有设置。
 

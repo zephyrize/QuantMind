@@ -76,7 +76,7 @@ Mac 的 [依赖清单](../deploy/requirements-mac.txt) 没有 pyqlib。Docker �
 
 1. **启动探测。** Mac 主进程启动短生命周期子进程，使用正式任务相同的 Python、OpenMP 和环境变量。依次检查 MPS 编译支持、运行时可用性、每个模型的训练和推理能力。对选定小输入做前向、损失、反向、优化器更新、CPU 权重重载及推理，检查结果有限且输出长度正确。区分训练和推理是否通过。失败只关闭对应模型能力，保留 LightGBM CPU。
 2. **心跳与展示。** 继续使用 `.qm-mac/queue/heartbeat.json`。增加协议版本、Torch 版本、已支持的 train/infer 模型列表、设备、可用内存及失败原因。API 取配置允许列表与探测通过列表的交集。旧心跳缺字段时只启用第一阶段。保留 20 秒失效判定。页面不再检查硬编码的 local-mps 禁用条件，显示“未启用、离线、模型不兼容、忙碌、就绪”等具体状态。
-3. **解析目标。** 显式 `local-native`、`local-mps`、`local-docker` 或 AutoDL 优先。旧 `local` 别名继续按 `QM_TRAIN_LOCAL_TARGET` 解析。推荐保持 local-native 默认，用户手动选 Apple GPU。若允许把别名配置成 local-mps，提交不兼容模型时提示改选 CPU。推理按独立模型策略选设备，不从训练来源猜测。
+3. **解析目标。** 显式 `local-native`、`local-mps`、`local-docker` 或 AutoDL 优先。旧 `local` 别名继续按 `QM_TRAIN_LOCAL_TARGET` 解析。默认使用 local-docker，用户手动选 Apple GPU。若允许把别名配置成 local-mps，提交不兼容模型时提示改选 CPU。推理按独立模型策略选设备，不从训练来源猜测。
 4. **交接。** 复用队列目录、原子发布、截止时间、取消标记和终态。请求新增 protocol_version、node_id、device、model_type、operation。API 和 Mac 两侧校验设备与模型组合、参数范围及文件清单。Worker 从白名单生成子进程的 `QM_EXECUTION_DEVICE=cpu|mps`，不允许请求覆盖进程环境、解释器、脚本或路径。原生训练的进度、取消、完成幂等检查及重启接管同时覆盖两个 Mac 节点。
 5. **设备执行。** 首次创建优化器前把模型和 buffer 移到目标设备。输入、标签、权重、隐藏状态、位置编码和掩码都要检查设备；浮点用 FP32，布尔和索引保留所需类型。统计和高精度计算留在 CPU。记录首批参数、输入、输出、梯度所在设备。显式 MPS 的设备不符、算子不支持或内存不足均返回失败，说明具体阶段。不要用一个 gpu_available 布尔开关替代设备选择。[PyTorch MPS 后端和精度约束](https://docs.pytorch.org/docs/main/notes/mps.html)
 6. **重载与归档。** NativeTFT 模型键统一解析为小写 nativetft，兼容旧元数据 NativeTFT。使用显式架构标识与版本、model_arch、input_spec、step_len、feat_norm、feature_columns、factor_schema_hash 和 factor_catalog_version。保存 CPU 上的 state_dict 到 `model.pth`。记录 requested_device、execution_device、execution_node、精度、批量、耗时、峰值、运行时版本。与 `model.lgb` 分开定义必需产物；更新请求默认清单、Worker 输出、接收器和 compare 命令。保留原 pred.pkl、pred.parquet、metadata.json、result.json、config.yaml 和推理模板。现有 [本地模型注册](../backend/shared/model_registry.py#L1815) 已能识别 model.pth。
@@ -95,7 +95,7 @@ Mac 的 [依赖清单](../deploy/requirements-mac.txt) 没有 pyqlib。Docker �
 ```dotenv
 # 现有
 QM_COMPUTE_MODE=hybrid
-QM_TRAIN_LOCAL_TARGET=local-native
+QM_TRAIN_LOCAL_TARGET=local-docker
 QM_INFER_LOCAL_TARGET=local-native
 TRAIN_NTHREADS=6
 QM_WORKER_DUCKDB_THREADS=3

@@ -36,7 +36,7 @@ RESERVE = int(SETTINGS.get("QM_WORKER_RESERVE_GIB", 3)) * GIB
 
 def environment(work):
     return {
-        "PATH": "/usr/bin:/bin:/opt/homebrew/bin",
+        "PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin:/opt/homebrew/bin",
         # Torch, scikit-learn and LightGBM must share a single OpenMP runtime.
         "DYLD_LIBRARY_PATH": "/opt/homebrew/opt/libomp/lib",
         "PYTHONFAULTHANDLER": "1",

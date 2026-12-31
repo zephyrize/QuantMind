@@ -4,6 +4,8 @@
 
 ## 从页面训练
 
+默认使用「本地 Docker CPU」。每次进入训练页时，本地节点跟随服务端配置，已选的远程节点会保留。需要改用 Mac 原生训练时按以下步骤操作。
+
 1. 运行 `bash scripts/mac-compute.sh status`，确认有 PID 和更新中的心跳。重新登录后如未启动，执行 `bash scripts/mac-compute.sh start`。项目根目录的 `deploy-local.sh` 在 hybrid 模式会一并启动它。仅关闭终端不会终止进程。
 2. 刷新训练页，选「本地 macOS CPU」「A 股」「L1」「LightGBM」「点预测」。第一次建议用 365 个自然日、默认因子和早停。先检查训练、验证、测试日期是否在数据范围内。已有草稿或手动选择可能会影响当前设置。
 3. 开始训练。日志进入原训练详情。完成后在模型管理查看模型 ID，形如 `mdl_cn_train_…`。模型注册沿用原策略，包括既有的质量门槛和首个合格模型的默认设置。训练时不要切换 QuantDB 数据目录。
@@ -37,15 +39,16 @@ bash scripts/mac-compute.sh compare 你的模型ID 2026-11-25
 本机源码版使用 `docker-compose.yml` 和 `deploy/compose.local-source.yml`。首次安装需 arm64 Python 3.12、Homebrew libomp、Docker Desktop 以及可用的 `data/quantdb`。本机已经安装过时可跳过安装步骤。
 
 ```bash
+conda activate quant
 brew install libomp
-PYTHON="$HOME/miniconda3/envs/quant/bin/python3" bash scripts/mac-compute.sh install
+bash scripts/mac-compute.sh install
 ```
 
-项目根目录 .env 当前建议值如下。未启用 hybrid 时保留原有部署行为。
+安装和启动脚本会激活已有的 Conda `quant` 环境。launchd 和原生任务子进程使用该环境的 Python。下列根目录 `.env` 配置默认用 Docker 训练，符合条件的推理使用 Mac。未启用 hybrid 时保留原有部署行为。
 
 ```dotenv
 QM_COMPUTE_MODE=hybrid
-QM_TRAIN_LOCAL_TARGET=local-native
+QM_TRAIN_LOCAL_TARGET=local-docker
 QM_INFER_LOCAL_TARGET=local-native
 QM_TRAIN_SUGGEST_DAYS=365
 QM_WORKER_MEMORY_GIB=12

@@ -3,31 +3,32 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 script="$PWD/scripts/mac-compute.sh"
 label="cn.quantmind.mac-compute"
-python="$PWD/.venv-mac/bin/python"
 state="$PWD/.qm-mac"
 case "${1:-status}" in
   install)
-    "${PYTHON:-python3.12}" -m venv .venv-mac
-    "$python" -m pip install --only-binary=:all: -r deploy/requirements-mac.txt
+    source scripts/activate-quant.sh
+    python -m pip install --only-binary=:all: -r deploy/requirements-mac.txt
     ;;
   start)
     if launchctl list "$label" >/dev/null 2>&1; then
       echo "Worker 已注册，可用 status 检查或 restart 重启"
       exit 0
     fi
+    source scripts/activate-quant.sh
     mkdir -p "$state/queue"
     export DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib
     if [[ ! -f "$DYLD_LIBRARY_PATH/libomp.dylib" ]]; then
       echo "缺少 libomp，请先执行 brew install libomp" >&2
       exit 1
     fi
-    PYTHONPATH="$PWD" "$python" -B -c '
-import torch, lightgbm, sklearn
+    PYTHONPATH="$PWD" python -B -c '
+import torch, lightgbm, sklearn, psutil, dotenv
 from threadpoolctl import threadpool_info
 if len([x for x in threadpool_info() if x["internal_api"]=="openmp"]) != 1:
-    raise SystemExit("OpenMP 运行库冲突，请检查 Mac 虚拟环境")
+    raise SystemExit("OpenMP 运行库冲突，请检查 Conda quant 环境")
 '
-    launchctl submit -l "$label" -o "$state/worker.log" -e "$state/worker.log" -- "$python" -B "$PWD/scripts/mac_compute.py"
+    # launchd does not inherit this shell's activated PATH.
+    launchctl submit -l "$label" -o "$state/worker.log" -e "$state/worker.log" -- "$CONDA_PREFIX/bin/python" -B -s "$PWD/scripts/mac_compute.py"
     ;;
   stop) launchctl remove "$label" ;;
   restart)

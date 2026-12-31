@@ -29,7 +29,7 @@ rd-agent/git_ignore_folder/
 rd-agent/selector.log
 
 # Virtual Environments
-.venv
+.venv*
 venv
 env
 bin
@@ -83,7 +83,6 @@ tools/
 openbb-cn/
 user_pools_local/
 
-.venv-mac
 .qm-mac
 
 gpt-tests

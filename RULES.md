@@ -1,5 +1,10 @@
 # QuantMind 项目规则
 
+## Mac 本机 Python 环境
+
+- 在 macOS 宿主机上，安装 Python 包、运行脚本和进行验证前统一执行 `conda activate quant`。用 `python -m pip` 安装包，不新建独立虚拟环境，不使用系统 Python 或 Conda base 运行项目。
+- 非交互 Bash 脚本可在项目根目录执行 `source scripts/activate-quant.sh`。本地训练默认用 Docker，手动选择 Mac 原生训练或使用 Mac 推理时使用 `quant`。Docker 容器和远程机器继续使用各自的运行环境。
+
 ## 测试与临时文件
 
 - 每次测试或验证前，在项目根目录的 `gpt-tests/` 下新建独立子目录，建议命名为 `YYYYMMDD-HHMM-用途`。所有测试产生的临时文件均放进本次子目录，包括输入副本、临时脚本、缓存、日志、模型、预测结果和截图。优先设置临时目录、缓存路径和输出参数，容器内使用相应目录的挂载。
